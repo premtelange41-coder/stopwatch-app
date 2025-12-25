@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stopwatch Pro</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- iOS PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Stopwatch Pro">
+    
+    <!-- Theme Colors -->
+    <meta name="theme-color" content="#667eea">
+    <meta name="msapplication-TileColor" content="#667eea">
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" sizes="192x192" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23667eea'/><text x='50' y='55' font-size='40' text-anchor='middle' fill='white' font-family='Arial'>⏱</text></svg>">
+    
+    <style>
+        /* [Previous CSS remains exactly the same - paste your existing styles here] */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .container { text-align: center; background: rgba(255,255,255,0.1); padding: 40px; border-radius: 20px; backdrop-filter: blur(10px); box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+        .current-time { font-size: 2.5em; margin-bottom: 20px; font-weight: 300; }
+        .stopwatch-display { font-size: 4em; font-weight: 200; margin: 20px 0; font-family: 'Courier New', monospace; text-shadow: 0 0 20px rgba(255,255,255,0.5); }
+        .stopwatch-display span { margin: 0 5px; min-width: 60px; display: inline-block; }
+        .colon { color: #ffd700; animation: blink 1s infinite; }
+        @keyframes blink { 0%,50% { opacity: 1; } 51%,100% { opacity: 0.3; } }
+        .buttons { margin-top: 30px; }
+        button { padding: 15px 30px; margin: 0 10px; border: none; border-radius: 50px; font-size: 18px; font-weight: 500; cursor: pointer; transition: all 0.3s; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .start { background: #4CAF50; color: white; }
+        .stop { background: #f44336; color: white; }
+        .reset { background: #2196F3; color: white; }
+        button:hover { transform: translateY(-3px); box-shadow: 0 15px 30px rgba(0,0,0,0.3); }
+        button.active { opacity: 0.7; pointer-events: none; }
+        .notification-info { margin-top: 20px; font-size: 14px; opacity: 0.8; }
+        .install-prompt { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: white; padding: 15px 25px; border-radius: 25px; display: none; z-index: 1000; }
+        .install-btn { background: #4CAF50; color: white; border: none; padding: 8px 16px; border-radius: 20px; margin-left: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <!-- [Previous HTML body content remains exactly the same] -->
+    <div class="container">
+        <div class="current-time" id="currentTime">00:00:00</div>
+        <div class="stopwatch-display">
+            <span id="hr">00</span><span class="colon">:</span><span id="min">00</span><span class="colon">:</span><span id="sec">00</span><span class="colon">:</span><span id="count">00</span>
+        </div>
+        <div class="buttons">
+            <button class="start" id="start">Start</button>
+            <button class="stop" id="stop">Stop</button>
+            <button class="reset" id="reset">Reset</button>
+        </div>
+        <div class="notification-info">Tap 3 dots → "Install app" or "Add to Home Screen"</div>
+    </div>
+    
+    <div class="install-prompt" id="installPrompt">
+        Install Stopwatch Pro? <button class="install-btn" id="installBtn">Install</button>
+    </div>
+
+    <!-- [Previous JavaScript with PWA additions below] -->
+    <script>
+        // Register Service Worker for offline support
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+
+        // [Previous JavaScript code exactly the same until end]
+        // Current clock time
+        function updateCurrentTime() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('en-US', { hour12: false });
+            document.getElementById('currentTime').textContent = timeString;
+        }
+        setInterval(updateCurrentTime, 1000);
+        updateCurrentTime();
+
+        // Stopwatch variables & functions [EXACTLY SAME AS BEFORE]
+        let hr = 0, min = 0, sec = 0, count = 0;
+        let timer = false, startTime = 0, interval;
+        let notificationSent = false;
+
+        const startBtn = document.getElementById('start');
+        const stopBtn = document.getElementById('stop');
+        const resetBtn = document.getElementById('reset');
+        const installPrompt = document.getElementById('installPrompt');
+        const installBtn = document.getElementById('installBtn');
+        let deferredPrompt;
+
+        Notification.requestPermission();
+
+        // PWA Install Prompt
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            installPrompt.style.display = 'block';
+        });
+
+        installBtn.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                installPrompt.style.display = 'none';
+            }
+        });
+
+        // [Rest of stopwatch code exactly same as before]
+        startBtn.addEventListener('click', () => {
+            timer = true; startBtn.classList.add('active'); stopBtn.classList.remove('active');
+            startTime = Date.now(); startStopwatch(); notificationSent = false;
+        });
+
+        stopBtn.addEventListener('click', () => {
+            timer = false; stopBtn.classList.add('active'); clearInterval(interval);
+            checkNotification();
+        });
+
+        resetBtn.addEventListener('click', () => {
+            timer = false; clearInterval(interval); hr = min = sec = count = 0; notificationSent = false;
+            startBtn.classList.remove('active'); stopBtn.classList.remove('active'); updateDisplay();
+        });
+
+        function startStopwatch() {
+            interval = setInterval(() => {
+                if (timer == true) {
+                    count++;
+                    if (count == 100) { sec++; count = 0; }
+                    if (sec == 60) { min++; sec = 0; }
+                    if (min == 60) { hr++; min = 0; sec = 0; }
+                    updateDisplay();
+                }
+            }, 10);
+        }
+
+        function updateDisplay() {
+            document.getElementById('hr').innerHTML = hr < 10 ? '0' + hr : hr;
+            document.getElementById('min').innerHTML = min < 10 ? '0' + min : min;
+            document.getElementById('sec').innerHTML = sec < 10 ? '0' + sec : sec;
+            document.getElementById('count').innerHTML = count < 10 ? '0' + count : count;
+        }
+
+        function checkNotification() {
+            const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+            if (elapsedSeconds >= 30 && !notificationSent && Notification.permission === 'granted') {
+                new Notification('Stopwatch Finished!', {
+                    body: `Time: ${hr.toString().padStart(2,'0')}:${min.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}.${count.toString().padStart(2,'0')}`,
+                    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="%234CAF50"/><text x="50" y="60" font-size="40" text-anchor="middle" fill="white">⏰</text></svg>'
+                });
+                notificationSent = true;
+            }
+        }
+    </script>
+</body>
+</html>
